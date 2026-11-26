@@ -30,6 +30,7 @@ export interface AllocationRow {
   actual: number; // percent of total assets
   target: number | null; // percent
   diffPct: number | null; // actual minus target, in percentage points
+  targetValue: number | null; // what the category would hold if it matched its target
   diffAmount: number | null; // value minus target value, in money
 }
 
@@ -85,6 +86,7 @@ export function allocation(data: Portfolio): AllocationRow[] {
       actual,
       target,
       diffPct: target === null ? null : actual - target,
+      targetValue: target === null ? null : round2((target / 100) * totalAssets),
       diffAmount: target === null ? null : round2(value - (target / 100) * totalAssets),
     };
   };

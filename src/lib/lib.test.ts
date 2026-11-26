@@ -43,10 +43,10 @@ describe('calculations', () => {
 
   it('allocation uses total assets before debts', () => {
     const rows = allocation(seed());
-    expect(rows.map((r) => [r.name, r.actual, r.target, r.diffPct, r.diffAmount])).toEqual([
-      ['Cash', 20, 25, -5, -5000],
-      ['Bitcoin', 30, 25, 5, 5000],
-      ['Index Funds', 50, 50, 0, 0],
+    expect(rows.map((r) => [r.name, r.actual, r.target, r.diffPct, r.targetValue, r.diffAmount])).toEqual([
+      ['Cash', 20, 25, -5, 25000, -5000],
+      ['Bitcoin', 30, 25, 5, 25000, 5000],
+      ['Index Funds', 50, 50, 0, 50000, 0],
     ]);
     expect(rows.reduce((s, r) => s + r.actual, 0)).toBe(100);
   });

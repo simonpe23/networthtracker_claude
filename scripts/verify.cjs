@@ -225,8 +225,8 @@ async function functional(browser) {
   check('targets that total 100% are saved, new category created', (await page.locator('.cat-row').count()) === 0 && (await stored(page)).categories.some((c) => c.name === 'Property' && c.target === 0));
   const alloc = async (name) => (await page.locator('.allocation tbody tr', { hasText: name }).first().innerText()).replace(/\s+/g, ' ');
   // Assets 120,000: Bitcoin category 70,000, Index Funds 50,000, Cash 0.
-  check('over target shown with sign, word and amount', (await alloc('Bitcoin')) === 'Bitcoin $70,000 58.3% 25.0% +33.3 pts over +$40,000 over', await alloc('Bitcoin'));
-  check('under target shown with sign, word and amount', (await alloc('Index Funds')) === 'Index Funds $50,000 41.7% 50.0% −8.3 pts under −$10,000 under', await alloc('Index Funds'));
+  check('over target shown with sign, word and amount', (await alloc('Bitcoin')) === 'Bitcoin $70,000 $30,000 +$40,000 over 58.3% 25.0% +33.3 pts over', await alloc('Bitcoin'));
+  check('under target shown with sign, word and amount', (await alloc('Index Funds')) === 'Index Funds $50,000 $60,000 −$10,000 under 41.7% 50.0% −8.3 pts under', await alloc('Index Funds'));
   const colours = await page.evaluate(() => [getComputedStyle(document.querySelector('.over')).color, getComputedStyle(document.querySelector('.under')).color]);
   check('over is #1a6b3c and under is #a3261c', colours[0] === 'rgb(26, 107, 60)' && colours[1] === 'rgb(163, 38, 28)');
 

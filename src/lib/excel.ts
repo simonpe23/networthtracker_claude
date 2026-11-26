@@ -74,17 +74,18 @@ export function buildWorkbook(data: AppData, now: Date = new Date()): Sheet[] {
     ),
     sheet(
       'Allocation',
-      [['Category', 24], ['Value', 18, R], ['Actual %', 12, R], ['Target %', 12, R], ['Difference (points)', 20, R], ['Amount vs target', 20, R]],
+      [['Category', 24], ['Value', 18, R], ['Target value', 18, R], ['Over / under', 18, R], ['Share', 12, R], ['Target share', 14, R], ['Points over / under', 20, R]],
       [
         ...allocation(data).map((r) => [
         text(r.name),
         money(r.value),
+        money(r.targetValue),
+        r.diffAmount === null ? null : { value: r.diffAmount, type: Number, format: '+#,##0.00;-#,##0.00;0.00' },
         pct(r.actual),
         pct(r.target),
         r.diffPct === null ? null : { value: Math.round(r.diffPct * 100) / 100, type: Number, format: '+0.0;-0.0;0.0' },
-        r.diffAmount === null ? null : { value: r.diffAmount, type: Number, format: '+#,##0.00;-#,##0.00;0.00' },
         ]),
-        ...outsideAllocation(data).map((r) => [text(r.name), money(r.value), null, null, null, { value: 'Outside allocation', type: String, align: 'right' } as Cell]),
+        ...outsideAllocation(data).map((r) => [text(r.name), money(r.value), null, null, null, null, { value: 'Outside allocation', type: String, align: 'right' } as Cell]),
       ],
     ),
     sheet(

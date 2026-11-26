@@ -331,7 +331,7 @@ form.panel { margin-top: 32px; padding: 32px; }
 .panel .data-table th, .panel .data-table td { border-bottom-color: var(--line); }
 
 /* Allocation bars */
-.allocation .col-bar { width: 22%; }
+.allocation .col-bar { width: 14%; }
 .alloc-bar { display: block; position: relative; height: 14px; border-bottom: 1px solid var(--ink); }
 .alloc-bar .fill { display: block; height: 100%; min-width: 3px; background: var(--accent); border: 1px solid var(--ink); border-bottom: 0; }
 .alloc-bar .target { position: absolute; top: -6px; bottom: -6px; border-left: 2px solid var(--ink); transform: translateX(-1px); }

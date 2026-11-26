@@ -33,7 +33,7 @@ export function AllocationTable() {
       <ul className="legend" aria-label="Legend">
         <li>
           <span className="swatch" aria-hidden="true" />
-          Actual share of total assets
+          Actual share
         </li>
         {targets && (
           <li>
@@ -48,10 +48,11 @@ export function AllocationTable() {
             <th scope="col">Category</th>
             <th scope="col" className="col-bar"><span className="sr-only">Actual against target</span></th>
             <th scope="col" className="num">Value</th>
-            <th scope="col" className="num">Actual</th>
-            {targets && <th scope="col" className="num">Target</th>}
-            {targets && <th scope="col" className="num">Difference</th>}
-            {targets && <th scope="col" className="num">Amount vs target</th>}
+            {targets && <th scope="col" className="num">Target value</th>}
+            {targets && <th scope="col" className="num">Over / under</th>}
+            <th scope="col" className="num">Share</th>
+            {targets && <th scope="col" className="num">Target share</th>}
+            {targets && <th scope="col" className="num">Points over / under</th>}
           </tr>
         </thead>
         <tbody>
@@ -65,10 +66,11 @@ export function AllocationTable() {
                 </span>
               </td>
               <td className="num" data-label="Value">{fmt.money(r.value)}</td>
-              <td className="num strong" data-label="Actual">{pct(r.actual)}</td>
-              {targets && <td className="num" data-label="Target">{r.target === null ? 'None' : pct(r.target)}</td>}
-              {targets && <td className="num" data-label="Difference"><DiffPts value={r.diffPct} /></td>}
-              {targets && <td className="num" data-label="Amount vs target"><DiffMoney value={r.diffAmount} /></td>}
+              {targets && <td className="num" data-label="Target value">{r.targetValue === null ? 'None' : fmt.money(r.targetValue)}</td>}
+              {targets && <td className="num" data-label="Over / under"><DiffMoney value={r.diffAmount} /></td>}
+              <td className="num strong" data-label="Share">{pct(r.actual)}</td>
+              {targets && <td className="num" data-label="Target share">{r.target === null ? 'None' : pct(r.target)}</td>}
+              {targets && <td className="num" data-label="Points over / under"><DiffPts value={r.diffPct} /></td>}
             </tr>
           ))}
         </tbody>
