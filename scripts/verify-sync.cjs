@@ -214,6 +214,20 @@ async function setBalance(page, name, balance) {
   await refocus(phone);
   check('a snapshot taken on the laptop appears on the phone', await until(async () => (await stored(phone)).snapshots.length === 1));
 
+  // Sync now always confirms what it did
+  await go(laptop, '#/settings');
+  await laptop.getByRole('button', { name: 'Sync now' }).click();
+  check('Sync now shows it is working', await until(() => laptop.getByRole('button', { name: 'Syncing...' }).isVisible(), 2000));
+  check('Sync now confirms when nothing changed', await until(async () => (await laptop.locator('.setting').first().innerText()).includes('Already up to date. Nothing to change.')));
+  await setBalance(phone, 'Savings', '20500');
+  await until(() => row().data.holdings.find((h) => h.name === 'Savings').value === 20500);
+  await laptop.getByRole('button', { name: 'Sync now' }).click();
+  check('Sync now confirms when it pulled newer data', await until(async () => (await laptop.locator('.setting').first().innerText()).includes('Updated this device with the latest data from your account.')));
+  await setBalance(phone, 'Savings', '20000');
+  await until(() => row().data.holdings.find((h) => h.name === 'Savings').value === 20000);
+  await refocus(laptop);
+  await until(async () => { await go(laptop, '#/'); return (await netWorth(laptop)) === '$65,000'; });
+
   // Reload keeps the session and the data
   await laptop.reload();
   check('laptop stays signed in and in sync after a reload', await until(async () => (await netWorth(laptop)) === '$65,000'));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fmtDateTime } from '../lib/format';
+import { fmtDateTime, fmtTime } from '../lib/format';
 import { enabledProviders } from '../lib/supabase';
 import { useSync } from '../sync';
 import { TextField } from './ui';
@@ -13,6 +13,25 @@ export function SyncSection() {
   const [working, setWorking] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [google, setGoogle] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState<{ at: Date; text: string } | null>(null);
+
+  const SYNC_TEXT = {
+    unchanged: 'Already up to date. Nothing to change.',
+    pulled: 'Updated this device with the latest data from your account.',
+    pushed: 'Saved this device\'s changes to your account.',
+    conflict: 'This device and your account hold different data. Choose which to keep.',
+    error: 'Could not reach your account. Changes stay on this device and sync later.',
+  } as const;
+
+  const syncNow = async () => {
+    setChecking(true);
+    setChecked(null);
+    // Keep the "Syncing" state on screen briefly, so a quick check is still seen.
+    const [result] = await Promise.all([sync.syncNow(), new Promise((r) => setTimeout(r, 600))]);
+    setChecked({ at: new Date(), text: SYNC_TEXT[result] });
+    setChecking(false);
+  };
 
   // The Google button appears only once Google sign-in is switched on for the sync service.
   useEffect(() => {
@@ -69,9 +88,19 @@ export function SyncSection() {
           Signed in as <strong>{sync.user.email}</strong>. Changes save to your account automatically and appear on your other devices when
           you open the app there.
         </p>
-        <p role="status">{state}</p>
+        <p role="status">
+          {state}
+          {checked && !checking && (
+            <>
+              <br />
+              <strong>Checked at {fmtTime(checked.at)}:</strong> {checked.text}
+            </>
+          )}
+        </p>
         <div className="button-row">
-          <button type="button" className="btn btn-secondary" onClick={sync.syncNow}>Sync now</button>
+          <button type="button" className="btn btn-secondary" disabled={checking} onClick={() => void syncNow()}>
+            {checking ? 'Syncing...' : 'Sync now'}
+          </button>
           <button type="button" className="btn btn-secondary" onClick={() => void sync.signOut()}>Sign out</button>
         </div>
         <p className="hint">Signing out keeps the data on this device and stops syncing it.</p>

@@ -30,8 +30,11 @@ interface Sync {
   signUp: (email: string, password: string) => Promise<{ error: string | null; needsConfirmation: boolean }>;
   signInWithGoogle: () => Promise<string | null>;
   signOut: () => Promise<void>;
-  syncNow: () => void;
+  /** Checks the account now and says what happened, so the button can confirm it. */
+  syncNow: () => Promise<SyncResult>;
 }
+
+export type SyncResult = 'unchanged' | 'pulled' | 'pushed' | 'conflict' | 'error';
 
 const META_KEY = `${STORAGE_KEY}.sync`;
 const Ctx = createContext<Sync | null>(null);
@@ -156,30 +159,39 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   /** Compares this device with the account and pushes, pulls, or asks. */
   const reconcile = useCallback(
-    async (uid: string) => {
-      if (busy.current) return;
+    async (uid: string): Promise<SyncResult> => {
+      // Another check is running: wait for it, then report what this device now holds.
+      if (busy.current) {
+        while (busy.current) await new Promise((r) => setTimeout(r, 100));
+        return phaseRef.current === 'conflict' ? 'conflict' : 'unchanged';
+      }
       busy.current = true;
       try {
         let remote = await fetchRemote(uid);
         let action = decide(dataRef.current, metaRef.current, remote, uid);
-        if (action === 'push' && (await push(uid)) === 'conflict') {
-          remote = await fetchRemote(uid);
-          action = remote ? 'conflict' : 'none';
+        let pushed = false;
+        if (action === 'push') {
+          if ((await push(uid)) === 'conflict') {
+            remote = await fetchRemote(uid);
+            action = remote ? 'conflict' : 'none';
+          } else pushed = true;
         }
         if (action === 'pull' && remote) applyRemote(remote, uid);
         if (action === 'conflict' && remote) {
           setConflict(remote);
           setPhase('conflict');
-          return;
+          return 'conflict';
         }
         if (action === 'none' && metaRef.current.userId !== uid) {
           setMeta({ userId: uid, revision: remote?.revision ?? null, syncedAt: remote?.updated_at ?? null, dirty: false });
         }
         setStatus('synced');
         setPhase('ready');
+        return pushed ? 'pushed' : action === 'pull' ? 'pulled' : 'unchanged';
       } catch (e) {
         fail(e);
         setPhase('ready');
+        return 'error';
       } finally {
         busy.current = false;
       }
@@ -297,9 +309,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         clearTimeout(timer.current);
         await supabase!.auth.signOut();
       },
-      syncNow: () => {
-        if (user) void reconcile(user.id);
-      },
+      syncNow: async () => (user ? reconcile(user.id) : 'error'),
     }),
     [phase, status, user, meta, reconcile],
   );
