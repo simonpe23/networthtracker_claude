@@ -1,6 +1,7 @@
 import { allocation, hasTargets, outsideAllocation } from '../lib/calc';
 import { pct, signedPts } from '../lib/format';
 import { useStore } from '../state';
+import { useViewStore } from '../view';
 
 export function DiffPts({ value }: { value: number | null }) {
   if (value === null) return <span className="muted">No target</span>;
@@ -17,7 +18,7 @@ export function DiffMoney({ value }: { value: number | null }) {
 
 /** Actual share per category as a bar, with the target marked, next to the numbers. */
 export function AllocationTable() {
-  const { data, fmt } = useStore();
+  const { data, fmt, isPortfolio } = useViewStore();
   const rows = allocation(data);
   const outside = outsideAllocation(data);
   const targets = hasTargets(data.categories);
@@ -25,7 +26,13 @@ export function AllocationTable() {
   const scale = Math.min(100, Math.ceil(top / 10) * 10);
 
   if (rows.every((r) => r.value === 0) && outside.every((r) => r.value === 0)) {
-    return <p className="empty">Add an asset to see how your money is spread across categories.</p>;
+    return (
+      <p className="empty">
+        {isPortfolio
+          ? 'Nothing is in your portfolio yet. In the Net worth view, tick In portfolio on the holdings that belong to it.'
+          : 'Add an asset to see how your money is spread across categories.'}
+      </p>
+    );
   }
 
   return (

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Holding } from '../types';
 import { allocationBase, share, sum } from '../lib/calc';
 import { pct } from '../lib/format';
-import { useStore } from '../state';
+import { useViewStore } from '../view';
 import { BulkUpdate } from './BulkUpdate';
 import { HoldingForm } from './HoldingForm';
 import { Select } from './Select';
@@ -19,7 +19,7 @@ interface Props {
 }
 
 export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) {
-  const { data, fmt } = useStore();
+  const { data, fmt, dispatch, isPortfolio } = useViewStore();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState(ALL);
   const [show, setShow] = useState<Show>('all');
@@ -54,6 +54,22 @@ export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) 
   const showInclude = anyExcluded && Boolean(onToggleCategory);
   const leftOut = (h: Holding) => h.kind === 'asset' && h.categoryId !== null && Boolean(hiddenCategoryIds?.has(h.categoryId));
   const excludedTotal = sum(allAssets.filter(leftOut).map((h) => h.value));
+  // Chosen in the Net worth view only, so the portfolio stays put while you work in it.
+  const showPortfolio = !isPortfolio && allAssets.length > 0;
+  const portfolioCell = (h: Holding) =>
+    showPortfolio ? (
+      <td className="c-portfolio">
+        {h.kind === 'asset' && (
+          <Checkbox
+            label="In portfolio"
+            labelClassName="include-label"
+            ariaLabel={`${h.name} in portfolio`}
+            checked={h.inPortfolio}
+            onChange={(value) => dispatch({ type: 'setInPortfolio', id: h.id, value })}
+          />
+        )}
+      </td>
+    ) : null;
   const includeCell = (h: Holding) =>
     showInclude ? (
       <td className="c-include">
@@ -94,7 +110,11 @@ export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) 
       </div>
 
       {data.holdings.length === 0 ? (
-        <p className="empty">No holdings yet. Add your first cash account, investment, other asset or debt to see your net worth.</p>
+        <p className="empty">
+          {isPortfolio
+            ? 'Nothing is in your portfolio yet. In the Net worth view, tick In portfolio on the holdings that belong to it.'
+            : 'No holdings yet. Add your first cash account, investment, other asset or debt to see your net worth.'}
+        </p>
       ) : (
         <>
           <div className={`toolbar${filtersOpen ? ' is-open' : ''}`}>
@@ -113,17 +133,19 @@ export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) 
                 { value: NONE, label: 'Uncategorised' },
               ]}
             />
-            <Segmented
-              label="Show"
-              className="field-filter"
-              value={show}
-              onChange={setShow}
-              options={[
-                { value: 'all', label: 'All' },
-                { value: 'asset', label: 'Assets' },
-                { value: 'debt', label: 'Debts' },
-              ]}
-            />
+            {!isPortfolio && (
+              <Segmented
+                label="Show"
+                className="field-filter"
+                value={show}
+                onChange={setShow}
+                options={[
+                  { value: 'all', label: 'All' },
+                  { value: 'asset', label: 'Assets' },
+                  { value: 'debt', label: 'Debts' },
+                ]}
+              />
+            )}
           </div>
 
           <p className="sr-only" role="status">{filtered ? `${assets.length + debts.length} holdings match.` : ''}</p>
@@ -149,8 +171,9 @@ export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) 
                   <th scope="col">Name</th>
                   <th scope="col">Category</th>
                   <th scope="col" className="num">Value</th>
-                  <th scope="col" className="num">{anyExcluded ? '% of allocation' : '% of assets'}</th>
+                  <th scope="col" className="num">{isPortfolio ? '% of portfolio' : anyExcluded ? '% of allocation' : '% of assets'}</th>
                   <th scope="col"><span className="sr-only">Actions</span></th>
+                  {showPortfolio && <th scope="col" className="c-portfolio">In portfolio</th>}
                   {showInclude && <th scope="col" className="c-include">In net worth</th>}
                 </tr>
               </thead>
@@ -164,6 +187,7 @@ export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) 
                     <td className="num">{fmt.money(sum(assets.filter((h) => !leftOut(h)).map((h) => h.value)))}</td>
                     <td className="num">{pct(share(sum(assets.filter(counts).map((h) => h.value)), base) ?? 0)}</td>
                     <td />
+                    {showPortfolio && <td />}
                     {showInclude && <td />}
                   </tr>
                 )}
@@ -185,7 +209,8 @@ export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) 
                         )}
                       </td>
                       {actions(h)}
-                      {includeCell(h)}
+                      {portfolioCell(h)}
+                    {includeCell(h)}
                     </tr>
                   );
                 })}
@@ -195,6 +220,7 @@ export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) 
                     <td className="num">{fmt.money(-sum(debts.map((h) => h.value)))}</td>
                     <td className="num" />
                     <td />
+                    {showPortfolio && <td />}
                     {showInclude && <td />}
                   </tr>
                 )}
@@ -205,6 +231,7 @@ export function HoldingsSection({ hiddenCategoryIds, onToggleCategory }: Props) 
                     <td className="num c-value">{fmt.money(-h.value)}</td>
                     <td className="num c-share"><span className="sr-only">Not counted in allocation</span></td>
                     {actions(h)}
+                    {portfolioCell(h)}
                     {includeCell(h)}
                   </tr>
                 ))}

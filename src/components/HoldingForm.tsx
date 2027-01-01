@@ -3,19 +3,20 @@ import type { Holding, Kind } from '../types';
 import { hasTargets } from '../lib/calc';
 import { parseAmount } from '../lib/format';
 import { uid } from '../lib/store';
-import { useStore } from '../state';
+import { useViewStore } from '../view';
 import { Select } from './Select';
-import { Dialog, Segmented, TextField } from './ui';
+import { Checkbox, Dialog, Segmented, TextField } from './ui';
 
 const NONE = '__none__';
 const NEW = '__new__';
 
 export function HoldingForm({ holding, onClose }: { holding: Holding | null; onClose: () => void }) {
-  const { data, dispatch, notify, fmt } = useStore();
+  const { all: data, dispatch, notify, fmt, isPortfolio } = useViewStore();
   const [kind, setKind] = useState<Kind>(holding?.kind ?? 'asset');
   const [name, setName] = useState(holding?.name ?? '');
   const [balance, setBalance] = useState(holding ? String(holding.value) : '');
   const [categoryId, setCategoryId] = useState(holding ? holding.categoryId ?? NONE : data.categories[0]?.id ?? NONE);
+  const [inPortfolio, setInPortfolio] = useState(holding ? holding.inPortfolio : isPortfolio);
   const [newCategory, setNewCategory] = useState('');
   const [institution, setInstitution] = useState(holding?.institution ?? '');
   const [notes, setNotes] = useState(holding?.notes ?? '');
@@ -49,7 +50,7 @@ export function HoldingForm({ holding, onClose }: { holding: Holding | null; onC
         created = wanted;
         dispatch({
           type: 'saveCategories',
-          categories: [...data.categories, { id: chosen, name: wanted, target: hasTargets(data.categories) ? 0 : null, inAllocation: true }],
+          categories: [...data.categories, { id: chosen, name: wanted, target: hasTargets(data.categories) ? 0 : null, inAllocation: true, portfolioTarget: null }],
         });
       }
     }
@@ -59,6 +60,7 @@ export function HoldingForm({ holding, onClose }: { holding: Holding | null; onC
       notes: notes.trim(),
       categoryId: chosen,
       value,
+      inPortfolio: kind === 'asset' && inPortfolio,
     };
     const extra = created ? ` New category: ${created}${hasTargets(data.categories) ? ', with a 0% target' : ''}.` : '';
     if (holding) {
@@ -76,6 +78,7 @@ export function HoldingForm({ holding, onClose }: { holding: Holding | null; onC
       <Dialog title={`Delete ${holding.name}?`} onClose={onClose}>
         <div className="dialog-text">
           <p>It is removed from your holdings and from today's totals.</p>
+          {isPortfolio && <p>This removes it from net worth too. To take it out of the portfolio only, go back and untick In portfolio.</p>}
           <p>Its recorded history and every saved snapshot that includes it are kept.</p>
         </div>
         <div className="form-actions">
@@ -101,7 +104,7 @@ export function HoldingForm({ holding, onClose }: { holding: Holding | null; onC
       <form className="form" onSubmit={save} noValidate>
         {holding ? (
           <p className="form-static"><span className="label">Type</span>{holding.kind === 'asset' ? 'Asset' : 'Debt'}</p>
-        ) : (
+        ) : isPortfolio ? null : (
           <Segmented
             label="Type"
             value={kind}
@@ -136,6 +139,7 @@ export function HoldingForm({ holding, onClose }: { holding: Holding | null; onC
         {kind === 'asset' && categoryId === NEW && (
           <TextField label="New category name" value={newCategory} onChange={setNewCategory} error={submitted ? errors.newCategory : null} autoFocus />
         )}
+        {kind === 'asset' && <Checkbox label="In portfolio" checked={inPortfolio} onChange={setInPortfolio} />}
         <div className="disclosure">
           <button type="button" className="link" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
             {details ? 'Hide account details' : 'Add account details (optional)'}

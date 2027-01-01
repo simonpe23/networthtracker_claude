@@ -6,6 +6,7 @@ import { fmtDate, localDate, parseLocalDate, pct } from '../lib/format';
 import { useHiddenCategories } from '../lib/hidden';
 import { holdingSeries } from '../lib/store';
 import { useStore } from '../state';
+import { useViewStore } from '../view';
 import { ChartLegend, LineChart, type ChartPoint } from './LineChart';
 import { defaultRange, inRange, RangeControl, spanText, type Range } from './Range';
 
@@ -80,7 +81,7 @@ function Block(props: { title?: string; label: string; line: ChartPoint[]; dots:
 }
 
 export function PortfolioChart({ metric, range, onRange }: { metric: Metric; range: Range; onRange: (r: Range) => void }) {
-  const { data } = useStore();
+  const { data, isPortfolio } = useViewStore();
   const [hidden] = useHiddenCategories();
   const ex = useMemo(() => makeExclusion(data, hidden), [data, hidden]);
   const series = useMemo(() => portfolioSeries(data, metric, ex), [data, metric, ex]);
@@ -88,13 +89,14 @@ export function PortfolioChart({ metric, range, onRange }: { metric: Metric; ran
   return (
     <>
       <RangeControl range={range} onChange={onRange} earliest={data.daily[0]?.date} />
-      <Block label={METRIC_LABEL[metric]} {...series} range={range} money note={note} />
+      <Block label={isPortfolio ? 'Portfolio value' : METRIC_LABEL[metric]} {...series} range={range} money note={note} />
     </>
   );
 }
 
 export function HoldingCharts({ id, range, onRange }: { id: string; range: Range; onRange: (r: Range) => void }) {
-  const { data } = useStore();
+  const { data, isPortfolio } = useViewStore();
+  const whole = isPortfolio ? 'portfolio' : 'total assets';
   const kind = data.holdings.find((h) => h.id === id)?.kind ?? data.removedHoldings.find((h) => h.id === id)?.kind ?? 'asset';
   const series = useMemo(() => holdingSeries(data, id), [data, id]);
   const snaps = useMemo(() => {
@@ -117,8 +119,8 @@ export function HoldingCharts({ id, range, onRange }: { id: string; range: Range
       />
       {kind === 'asset' ? (
         <Block
-          title="Share of total assets over time"
-          label="Share of total assets"
+          title={`Share of ${whole} over time`}
+          label={`Share of ${whole}`}
           line={series.flatMap((p) => (p.pct === null ? [] : [{ t: noon(p.date), v: p.pct }]))}
           dots={snaps.flatMap((s) => (s.pct === null ? [] : [{ t: s.t, at: s.at, v: s.pct }]))}
           range={range}

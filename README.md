@@ -35,6 +35,15 @@ npm run preview
 - **History:** a chart for the entire portfolio or any single holding (value and share of total assets), with date ranges. Saved snapshots can be expanded to see their original holdings.
 - **Settings:** sync across devices, currency label, JSON backup and Excel export, import, example portfolio, start over.
 
+## Net worth and Portfolio views
+
+A switch at the top of Holdings, Allocation and History changes between two views of the same holdings:
+
+- **Net worth:** everything you own and owe.
+- **Portfolio:** only the assets ticked **In portfolio** in the Net worth view. Percentages are shares of the portfolio. Debts are never part of it.
+
+Each view has its own snapshots, history and target percentages. Holdings, balances and categories are shared, so a balance changed in one view changes in both. Each day records which holdings were in the portfolio, so moving one in or out does not rewrite earlier days. The portfolio line starts on the first day a holding was in it.
+
 ## How the numbers work
 
 - Net worth = total assets minus total debts.

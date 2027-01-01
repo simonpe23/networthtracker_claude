@@ -1,6 +1,7 @@
 import type { AppData } from '../types';
 import { allocation, outsideAllocation, share, totals } from './calc';
 import { localDate, parseLocalDate } from './format';
+import { portfolioData } from './portfolio';
 
 type Cell = { value: string | number | Date; type: typeof String | typeof Number | typeof Date; format?: string; fontWeight?: 'bold'; align?: 'right' } | null;
 
@@ -40,6 +41,9 @@ function sheet(name: string, headers: [string, number, ('right' | undefined)?][]
  */
 export function buildWorkbook(data: AppData, now: Date = new Date()): Sheet[] {
   const t = totals(data.holdings);
+  const p = portfolioData(data);
+  const portfolioOn = new Map(p.daily.map((d) => [d.date, d.totalAssets]));
+  const viewName = (v: 'netWorth' | 'portfolio') => (v === 'portfolio' ? 'Portfolio' : 'Net worth');
   const catName = new Map(data.categories.map((c) => [c.id, c.name]));
   const kind = (k: 'asset' | 'debt') => (k === 'asset' ? 'Asset' : 'Debt');
   const sorted = [...data.holdings].sort((a, b) => (a.kind === b.kind ? b.value - a.value : a.kind === 'asset' ? -1 : 1));
@@ -55,6 +59,7 @@ export function buildWorkbook(data: AppData, now: Date = new Date()): Sheet[] {
         [text('Net worth'), money(t.netWorth)],
         [text('Total assets'), money(t.totalAssets)],
         [text('Total debts'), money(t.totalDebts)],
+        [text('Portfolio'), money(totals(p.holdings).totalAssets)],
         [text('Holdings'), { value: data.holdings.length, type: Number }],
         [text('Saved snapshots'), { value: data.snapshots.length, type: Number }],
         [text('Days of daily history'), { value: data.daily.length, type: Number }],
@@ -62,7 +67,7 @@ export function buildWorkbook(data: AppData, now: Date = new Date()): Sheet[] {
     ),
     sheet(
       'Holdings',
-      [['Name', 30], ['Institution or account', 26], ['Type', 10], ['Category', 20], ['Value', 18, R], ['% of assets', 14, R]],
+      [['Name', 30], ['Institution or account', 26], ['Type', 10], ['Category', 20], ['Value', 18, R], ['% of assets', 14, R], ['In portfolio', 14]],
       sorted.map((h) => [
         text(h.name),
         text(h.institution),
@@ -70,6 +75,7 @@ export function buildWorkbook(data: AppData, now: Date = new Date()): Sheet[] {
         text(h.kind === 'debt' ? '' : (h.categoryId && catName.get(h.categoryId)) || 'Uncategorised'),
         money(h.value),
         h.kind === 'asset' ? pct(share(h.value, t.totalAssets)) : null,
+        text(h.inPortfolio ? 'Yes' : 'No'),
       ]),
     ),
     sheet(
@@ -90,9 +96,10 @@ export function buildWorkbook(data: AppData, now: Date = new Date()): Sheet[] {
     ),
     sheet(
       'Snapshots',
-      [['Saved', 20], ['Net worth', 18, R], ['Total assets', 18, R], ['Total debts', 18, R], ['Holdings recorded', 20, R]],
+      [['Saved', 20], ['View', 12], ['Net worth', 18, R], ['Total assets', 18, R], ['Total debts', 18, R], ['Holdings recorded', 20, R]],
       data.snapshots.map((s) => [
         time(s.takenAt),
+        text(viewName(s.scope)),
         money(s.netWorth),
         money(s.totalAssets),
         money(s.totalDebts),
@@ -101,10 +108,11 @@ export function buildWorkbook(data: AppData, now: Date = new Date()): Sheet[] {
     ),
     sheet(
       'Snapshot holdings',
-      [['Saved', 20], ['Name', 30], ['Institution or account', 26], ['Type', 10], ['Category', 20], ['Value', 18, R], ['% of assets', 14, R]],
+      [['Saved', 20], ['View', 12], ['Name', 30], ['Institution or account', 26], ['Type', 10], ['Category', 20], ['Value', 18, R], ['% of assets', 14, R]],
       data.snapshots.flatMap((s) =>
         (s.holdings ?? []).map((h) => [
           time(s.takenAt),
+          text(viewName(s.scope)),
           text(h.name),
           text(h.institution),
           text(kind(h.kind)),
@@ -116,8 +124,8 @@ export function buildWorkbook(data: AppData, now: Date = new Date()): Sheet[] {
     ),
     sheet(
       'Daily history',
-      [['Date', 14], ['Net worth', 18, R], ['Total assets', 18, R], ['Total debts', 18, R]],
-      data.daily.map((d) => [day(d.date), money(d.netWorth), money(d.totalAssets), money(d.totalDebts)]),
+      [['Date', 14], ['Net worth', 18, R], ['Total assets', 18, R], ['Total debts', 18, R], ['Portfolio', 18, R]],
+      data.daily.map((d) => [day(d.date), money(d.netWorth), money(d.totalAssets), money(d.totalDebts), money(portfolioOn.get(d.date) ?? null)]),
     ),
   ];
 }

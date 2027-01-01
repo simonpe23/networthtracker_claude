@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmtDate, fmtTime } from './lib/format';
-import { useStore } from './state';
+import { setView, useViewStore } from './view';
 import { AllocationPage } from './pages/Allocation';
 import { Dashboard, ExampleNote } from './pages/Dashboard';
 import { HistoryPage } from './pages/History';
@@ -25,7 +25,7 @@ function useRoute(): string[] {
 }
 
 export default function App() {
-  const { data, dispatch, notice, notify } = useStore();
+  const { data, dispatch, notice, notify, view, isPortfolio } = useViewStore();
   const route = useRoute();
   const page = NAV.some((n) => n.key === route[0]) ? route[0] : '';
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,14 +41,16 @@ export default function App() {
     document.title = `${label} | SP Net Worth Tracker`;
   }, [page, notify]);
 
+  const snapshotLabel = isPortfolio ? 'Take portfolio snapshot' : 'Take snapshot';
+
   const takeSnapshot = () => {
     if (data.holdings.length === 0) {
-      notify({ text: 'Add a holding before taking a snapshot.' });
+      notify({ text: isPortfolio ? 'Put a holding in your portfolio before taking a portfolio snapshot.' : 'Add a holding before taking a snapshot.' });
       return;
     }
     const now = new Date();
-    dispatch({ type: 'takeSnapshot' });
-    notify({ text: `Snapshot saved on ${fmtDate(now)} at ${fmtTime(now)}.`, link: { href: '#/history', label: 'View in History' } });
+    dispatch({ type: 'takeSnapshot', scope: view });
+    notify({ text: `${isPortfolio ? 'Portfolio snapshot' : 'Snapshot'} saved on ${fmtDate(now)} at ${fmtTime(now)}.`, link: { href: '#/history', label: 'View in History' } });
   };
 
   return (
@@ -64,7 +66,7 @@ export default function App() {
               </a>
             ))}
           </nav>
-          <button className="btn btn-primary header-snapshot" type="button" onClick={takeSnapshot}>Take snapshot</button>
+          <button className="btn btn-primary header-snapshot" type="button" onClick={takeSnapshot}>{snapshotLabel}</button>
           <button className="btn btn-secondary menu-button" type="button" aria-expanded={menuOpen} aria-controls="site-nav" onClick={() => setMenuOpen((o) => !o)}>
             {menuOpen ? 'Close' : 'Menu'}
           </button>
@@ -84,10 +86,17 @@ export default function App() {
       </div>
 
       <main className="container" id="main" tabIndex={-1}>
-        {page === '' && <Dashboard onSnapshot={takeSnapshot} />}
-        {page !== '' && <ExampleNote />}
-        {page === 'allocation' && <AllocationPage />}
-        {page === 'history' && <HistoryPage holdingId={route[1] ?? null} />}
+        <ExampleNote />
+        {page !== 'settings' && (
+          <div className="view-switch segmented" role="group" aria-label="View">
+            <button type="button" aria-pressed={!isPortfolio} onClick={() => setView('netWorth')}>Net worth</button>
+            <button type="button" aria-pressed={isPortfolio} onClick={() => setView('portfolio')}>Portfolio</button>
+          </div>
+        )}
+        {/* Keyed by view, so open forms and filters never carry over from one to the other. */}
+        {page === '' && <Dashboard key={view} onSnapshot={takeSnapshot} />}
+        {page === 'allocation' && <AllocationPage key={view} />}
+        {page === 'history' && <HistoryPage key={view} holdingId={route[1] ?? null} />}
         {page === 'settings' && <SettingsPage />}
       </main>
     </>

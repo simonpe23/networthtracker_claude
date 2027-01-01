@@ -2,12 +2,13 @@ import { useId, useState } from 'react';
 import type { Holding } from '../types';
 import { totals } from '../lib/calc';
 import { parseAmount } from '../lib/format';
-import { useStore } from '../state';
+import { useViewStore } from '../view';
 import { Dialog } from './ui';
 
 /** One screen to retype every balance: tab from field to field, then save once. */
 export function BulkUpdate({ onClose }: { onClose: () => void }) {
-  const { data, dispatch, notify, fmt } = useStore();
+  const { data, dispatch, notify, fmt, isPortfolio } = useViewStore();
+  const total = isPortfolio ? 'Portfolio' : 'Net worth';
   const id = useId();
   const sorted = [...data.holdings].sort((a, b) => (a.kind === b.kind ? b.value - a.value : a.kind === 'asset' ? -1 : 1));
   const [drafts, setDrafts] = useState<Record<string, string>>(() => Object.fromEntries(sorted.map((h) => [h.id, String(h.value)])));
@@ -27,7 +28,7 @@ export function BulkUpdate({ onClose }: { onClose: () => void }) {
     }
     if (changed.length > 0) {
       dispatch({ type: 'bulkUpdate', values: Object.fromEntries(changed.map((h) => [h.id, parsed[h.id] as number])) });
-      notify({ text: `Updated ${changed.length} ${changed.length === 1 ? 'balance' : 'balances'}. Net worth is now ${fmt.money(preview.netWorth)}.` });
+      notify({ text: `Updated ${changed.length} ${changed.length === 1 ? 'balance' : 'balances'}. ${total} is now ${fmt.money(preview.netWorth)}.` });
     }
     onClose();
   };
@@ -74,7 +75,7 @@ export function BulkUpdate({ onClose }: { onClose: () => void }) {
           );
         })}
         <p className="bulk-summary" role="status">
-          {changed.length} {changed.length === 1 ? 'balance' : 'balances'} changed. Net worth after saving: <strong>{fmt.money(preview.netWorth)}</strong>
+          {changed.length} {changed.length === 1 ? 'balance' : 'balances'} changed. {total} after saving: <strong>{fmt.money(preview.netWorth)}</strong>
         </p>
         <div className="form-actions">
           <button type="submit" className="btn btn-primary">Save balances</button>

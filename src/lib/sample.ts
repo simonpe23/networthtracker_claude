@@ -1,4 +1,4 @@
-import type { AppData, DailyEntry, Holding, Kind, Snapshot } from '../types';
+import type { AppData, DailyEntry, Holding, Kind, Snapshot, View } from '../types';
 import { share, totals } from './calc';
 import { localDate } from './format';
 
@@ -31,13 +31,16 @@ interface Spec {
 
 const DAYS = 365;
 
-const CATS: { id: string; name: string; target: number | null; inAllocation: boolean }[] = [
-  { id: 'ex-cat-index', name: 'Index Funds', target: 55, inAllocation: true },
-  { id: 'ex-cat-btc', name: 'Bitcoin', target: 20, inAllocation: true },
-  { id: 'ex-cat-cash', name: 'Cash', target: 15, inAllocation: true },
-  { id: 'ex-cat-risk', name: 'High Risk', target: 10, inAllocation: true },
+/** Example portfolio: the long-term investments, without cash, the car or altcoins. */
+const IN_PORTFOLIO = new Set(['ex-global', 'ex-btc', 'ex-sp500', 'ex-angel']);
+
+const CATS: { id: string; name: string; target: number | null; inAllocation: boolean; portfolioTarget: number | null }[] = [
+  { id: 'ex-cat-index', name: 'Index Funds', target: 55, inAllocation: true, portfolioTarget: 65 },
+  { id: 'ex-cat-btc', name: 'Bitcoin', target: 20, inAllocation: true, portfolioTarget: 25 },
+  { id: 'ex-cat-cash', name: 'Cash', target: 15, inAllocation: true, portfolioTarget: null },
+  { id: 'ex-cat-risk', name: 'High Risk', target: 10, inAllocation: true, portfolioTarget: 10 },
   // Counted in net worth, kept out of the allocation percentages.
-  { id: 'ex-cat-other', name: 'Other', target: null, inAllocation: false },
+  { id: 'ex-cat-other', name: 'Other', target: null, inAllocation: false, portfolioTarget: null },
 ];
 
 const SPECS: Spec[] = [
@@ -84,15 +87,17 @@ export function buildExample(now: Date): AppData {
       date: localDate(dayAt(daysAgo)),
       ...totals(members),
       values: Object.fromEntries(members.map((m) => [m.id, m.value])),
+      portfolio: members.filter((m) => IN_PORTFOLIO.has(m.id)).map((m) => m.id),
     });
   }
 
-  const snapshotAt = (daysAgo: number, h: number, m: number): Snapshot => {
-    const members = SPECS.filter((s) => live(s, daysAgo));
+  const snapshotAt = (daysAgo: number, h: number, m: number, scope: View = 'netWorth'): Snapshot => {
+    const members = SPECS.filter((s) => live(s, daysAgo) && (scope === 'netWorth' || IN_PORTFOLIO.has(s.id)));
     const valued = members.map((s) => ({ s, value: paths.get(s.id)![DAYS - daysAgo] }));
     const t = totals(valued.map((v) => ({ kind: v.s.kind, value: v.value })));
     return {
-      id: `ex-snap-${daysAgo}`,
+      id: `ex-snap-${scope === 'portfolio' ? 'p-' : ''}${daysAgo}`,
+      scope,
       takenAt: dayAt(daysAgo, h, m).toISOString(),
       ...t,
       holdings: valued.map(({ s, value }) => ({
@@ -117,13 +122,14 @@ export function buildExample(now: Date): AppData {
     notes: '',
     categoryId: s.cat,
     value: s.value,
+    inPortfolio: IN_PORTFOLIO.has(s.id),
     createdAt: s.from ? dayAt(s.from).toISOString() : created,
     updatedAt: now.toISOString(),
   }));
 
   return {
     app: 'sp-net-worth-tracker',
-    version: 2,
+    version: 3,
     currency: 'USD',
     showCents: false,
     isExample: true,
@@ -141,8 +147,11 @@ export function buildExample(now: Date): AppData {
       snapshotAt(320, 18, 30),
       snapshotAt(259, 9, 12),
       snapshotAt(198, 20, 5),
+      snapshotAt(182, 12, 0, 'portfolio'),
       snapshotAt(137, 17, 48),
+      snapshotAt(91, 12, 0, 'portfolio'),
       snapshotAt(76, 8, 40),
+      snapshotAt(31, 12, 0, 'portfolio'),
       snapshotAt(16, 19, 15),
     ],
   };

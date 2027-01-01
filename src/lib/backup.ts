@@ -38,7 +38,7 @@ const kindOf = (v: unknown, path: string): Kind => {
 
 /**
  * Checks a backup file and converts it to the current format.
- * Accepts current backups (version 2) and older files (version 1 or no version),
+ * Accepts current backups (version 3) and older files (version 1, 2 or no version),
  * where holdings may use "type" and "balance" and name their category directly,
  * and snapshots may hold totals only.
  */
@@ -61,7 +61,7 @@ function normalise(raw: unknown): ParseResult {
   if (!isObj(raw)) return fail('The file must contain a single JSON object.');
   if (raw.app !== undefined && raw.app !== 'sp-net-worth-tracker') fail('This is not an SP Net Worth Tracker backup.');
   const version = raw.version === undefined ? 1 : raw.version;
-  if (version !== 1 && version !== 2) fail(`Backup version ${String(version)} is not supported by this version of the app.`);
+  if (version !== 1 && version !== 2 && version !== 3) fail(`Backup version ${String(version)} is not supported by this version of the app.`);
   if (!Array.isArray(raw.holdings) && !Array.isArray(raw.snapshots)) fail('The file has no "holdings" or "snapshots" list.');
   const notes: string[] = [];
 
@@ -80,7 +80,9 @@ function normalise(raw: unknown): ParseResult {
     catIds.add(id);
     // Older files have no flag: every category then counts in the allocation.
     const inAlloc = o.inAllocation !== false;
-    const cat = { id, name, target: inAlloc ? target : null, inAllocation: inAlloc };
+    const portfolioTarget = optAmount(o.portfolioTarget, `categories[${i}].portfolioTarget`);
+    if (portfolioTarget !== null && (portfolioTarget < 0 || portfolioTarget > 100)) fail(`categories[${i}].portfolioTarget must be between 0 and 100.`);
+    const cat = { id, name, target: inAlloc ? target : null, inAllocation: inAlloc, portfolioTarget };
     categories.push(cat);
     byName.set(name.toLowerCase(), cat);
   });
@@ -91,7 +93,7 @@ function normalise(raw: unknown): ParseResult {
   const categoryByName = (name: string) => {
     let cat = byName.get(name.toLowerCase());
     if (!cat) {
-      cat = { id: uid(), name, target: null, inAllocation: true };
+      cat = { id: uid(), name, target: null, inAllocation: true, portfolioTarget: null };
       categories.push(cat);
       byName.set(name.toLowerCase(), cat);
       catIds.add(cat.id);
@@ -125,6 +127,7 @@ function normalise(raw: unknown): ParseResult {
       notes: str(h.notes),
       categoryId,
       value,
+      inPortfolio: kind === 'asset' && h.inPortfolio === true,
       createdAt,
       updatedAt: h.updatedAt === undefined ? createdAt : isoTime(h.updatedAt, `${path}.updatedAt`),
     };
@@ -160,7 +163,9 @@ function normalise(raw: unknown): ParseResult {
     }
     const totalAssets = amount(d.totalAssets, `${path}.totalAssets`);
     const totalDebts = amount(d.totalDebts, `${path}.totalDebts`);
-    return { date, totalAssets, totalDebts, netWorth: round2(totalAssets - totalDebts), values };
+    const entry: DailyEntry = { date, totalAssets, totalDebts, netWorth: round2(totalAssets - totalDebts), values };
+    if (d.portfolio !== undefined) entry.portfolio = list(d.portfolio, `${path}.portfolio`).filter((x): x is string => typeof x === 'string');
+    return entry;
   });
   daily.sort((a, b) => a.date.localeCompare(b.date));
 
@@ -198,7 +203,7 @@ function normalise(raw: unknown): ParseResult {
     } else {
       totalOnly++;
     }
-    return { id: str(s.id) || uid(), takenAt, netWorth, totalAssets, totalDebts, holdings: rows };
+    return { id: str(s.id) || uid(), scope: s.scope === 'portfolio' ? 'portfolio' : 'netWorth', takenAt, netWorth, totalAssets, totalDebts, holdings: rows };
   });
   snapshots.sort((a, b) => a.takenAt.localeCompare(b.takenAt));
   if (totalOnly > 0) {
@@ -211,7 +216,7 @@ function normalise(raw: unknown): ParseResult {
     notes,
     data: {
       app: 'sp-net-worth-tracker',
-      version: 2,
+      version: 3,
       currency,
       showCents: raw.showCents === true,
       isExample: raw.isExample === true,

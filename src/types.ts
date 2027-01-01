@@ -1,5 +1,8 @@
 export type Kind = 'asset' | 'debt';
 
+/** Net worth shows everything. Portfolio shows only holdings ticked "In portfolio". */
+export type View = 'netWorth' | 'portfolio';
+
 export interface Category {
   id: string;
   name: string;
@@ -10,6 +13,8 @@ export interface Category {
    * such as a retirement account, a car or a rental deposit.
    */
   inAllocation: boolean;
+  /** Target share in the Portfolio view, in percent. Separate from `target`. */
+  portfolioTarget: number | null;
 }
 
 export interface Holding {
@@ -22,6 +27,8 @@ export interface Holding {
   categoryId: string | null;
   /** Always 0 or more. For debts this is the amount owed. */
   value: number;
+  /** Assets only. Whether it is part of the Portfolio view. */
+  inPortfolio: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -42,6 +49,8 @@ export interface DailyEntry {
   totalDebts: number;
   netWorth: number;
   values: Record<string, number>;
+  /** Ids of the holdings in the portfolio that day. Missing on days before the Portfolio view existed. */
+  portfolio?: string[];
 }
 
 export interface SnapshotHolding {
@@ -60,6 +69,8 @@ export interface SnapshotHolding {
 /** An explicitly saved, immutable copy of the portfolio. */
 export interface Snapshot {
   id: string;
+  /** Which view it was taken in. A portfolio snapshot holds portfolio holdings only. */
+  scope: View;
   takenAt: string; // ISO date and time
   netWorth: number;
   /** null only in older total-only snapshots that never recorded it. */
@@ -71,7 +82,7 @@ export interface Snapshot {
 
 export interface AppData {
   app: 'sp-net-worth-tracker';
-  version: 2;
+  version: 3;
   currency: string;
   showCents: boolean;
   isExample: boolean;

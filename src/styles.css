@@ -142,13 +142,13 @@ main:focus { outline: none; }
   padding: 0 0 12px; border-bottom: 1px solid var(--ink);
 }
 .holdings thead th:nth-child(2) { width: 200px; }
-.holdings thead th:nth-child(3) { width: 180px; }
-.holdings thead th:nth-child(4) { width: 240px; }
-.holdings thead th:nth-child(5) { width: 200px; }
-.holdings thead th:nth-child(6) { width: 136px; }
-.holdings .c-include { text-align: right; white-space: nowrap; }
-.c-include .checkbox { vertical-align: middle; }
-.c-include .include-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.holdings thead th:nth-child(3) { width: 130px; }
+.holdings thead th:nth-child(4) { width: 210px; }
+.holdings thead th:nth-child(5) { width: 176px; }
+.holdings thead th:nth-child(6), .holdings thead th:nth-child(7) { width: 124px; }
+.holdings .c-include, .holdings .c-portfolio { text-align: right; white-space: nowrap; }
+.c-include .checkbox, .c-portfolio .checkbox { vertical-align: middle; }
+.include-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .holdings .is-left-out .c-value, .holdings .is-left-out .name { color: var(--text-3); }
 
 .holdings .group th, .holdings .group td { padding: 28px 0 12px; font-weight: 600; border-bottom: 1px solid var(--line); }
@@ -182,6 +182,10 @@ main:focus { outline: none; }
 .over { color: var(--over); font-weight: 500; }
 .under { color: var(--under); font-weight: 500; }
 .page { padding-top: 56px; }
+.view-switch { width: fit-content; margin-top: 32px; }
+.view-switch button { min-width: 120px; }
+.view-switch + .summary, .view-switch + .page { padding-top: 40px; }
+.target-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px 24px; align-items: end; }
 .list-heading { margin-top: var(--gap-section); }
 .button-row { display: flex; flex-wrap: wrap; gap: 12px; }
 .section-head > .link { margin-bottom: 2px; }
@@ -382,10 +386,11 @@ form.panel { margin-top: 32px; padding: 32px; }
   .holdings .group { padding: 24px 0 10px; border-bottom-color: var(--ink); align-items: baseline; }
   .holdings .group td:nth-child(n + 3) { display: none; }
   .holdings .group .count { display: block; margin-left: 0; }
-  .holdings .row { padding: 14px 0 6px; grid-template-areas: 'name value' 'cat share' 'actions include'; align-items: baseline; }
-  .holdings thead th:nth-child(6) { width: auto; }
-  .c-include { grid-area: include; align-self: center; }
-  .c-include .include-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 16px; color: var(--text-2); }
+  .holdings .row { padding: 14px 0 6px; grid-template-areas: 'name value' 'cat share' 'actions portfolio' 'include include'; align-items: baseline; }
+  .c-include { grid-area: include; }
+  .c-portfolio { grid-area: portfolio; align-self: center; }
+  .c-include .checkbox { margin: 4px 0 8px; }
+  .include-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 16px; color: var(--text-2); }
   .c-name { grid-area: name; }
   .c-cat { grid-area: cat; font-size: 16px; color: var(--text-3); }
   .c-value { grid-area: value; }
@@ -396,6 +401,8 @@ form.panel { margin-top: 32px; padding: 32px; }
   .c-actions .link { padding: 10px 0; }
 
   .page { padding-top: 32px; }
+  .view-switch { width: 100%; margin-top: 20px; }
+  .view-switch + .summary, .view-switch + .page { padding-top: 24px; }
   main { padding-bottom: 64px; }
   .notice { align-items: flex-start; }
   .dialog-body, form.panel { padding: 24px 20px; }

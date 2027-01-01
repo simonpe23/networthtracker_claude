@@ -1,6 +1,7 @@
-import type { AppData, Category, DailyEntry, Holding, Kind, Snapshot } from '../types';
+import type { AppData, Category, DailyEntry, Holding, Kind, Snapshot, View } from '../types';
 import { share, totals } from './calc';
 import { localDate } from './format';
+import { portfolioData } from './portfolio';
 import { buildExample } from './sample';
 
 export const STORAGE_KEY = 'sp-net-worth-tracker';
@@ -15,11 +16,11 @@ export const DEFAULT_CATEGORY_NAMES = ['Cash', 'Bitcoin', 'High Risk', 'Index Fu
 export function emptyData(categories?: Category[]): AppData {
   return {
     app: 'sp-net-worth-tracker',
-    version: 2,
+    version: 3,
     currency: 'USD',
     showCents: false,
     isExample: false,
-    categories: categories ?? DEFAULT_CATEGORY_NAMES.map((name) => ({ id: uid(), name, target: null, inAllocation: true })),
+    categories: categories ?? DEFAULT_CATEGORY_NAMES.map((name) => ({ id: uid(), name, target: null, inAllocation: true, portfolioTarget: null })),
     holdings: [],
     removedHoldings: [],
     daily: [],
@@ -34,6 +35,8 @@ export interface HoldingInput {
   notes: string;
   categoryId: string | null;
   value: number;
+  /** Left out: a new holding is not in the portfolio, an edited one stays as it was. */
+  inPortfolio?: boolean;
 }
 
 export type Action =
@@ -42,7 +45,8 @@ export type Action =
   | { type: 'deleteHolding'; id: string }
   | { type: 'bulkUpdate'; values: Record<string, number> }
   | { type: 'saveCategories'; categories: Category[] }
-  | { type: 'takeSnapshot' }
+  | { type: 'setInPortfolio'; id: string; value: boolean }
+  | { type: 'takeSnapshot'; scope?: View }
   | { type: 'deleteSnapshot'; id: string }
   | { type: 'setCurrency'; currency: string }
   | { type: 'setShowCents'; value: boolean }
@@ -59,6 +63,7 @@ export function recordToday(data: AppData, now: Date): AppData {
     date,
     ...totals(data.holdings),
     values: Object.fromEntries(data.holdings.map((h) => [h.id, h.value])),
+    portfolio: data.holdings.filter((h) => h.kind === 'asset' && h.inPortfolio).map((h) => h.id),
   };
   const daily = data.daily.filter((d) => d.date !== date);
   daily.push(entry);
@@ -67,11 +72,13 @@ export function recordToday(data: AppData, now: Date): AppData {
 }
 
 /** A self-contained copy: it stores names, categories and values, not references. */
-export function buildSnapshot(data: AppData, now: Date): Snapshot {
+export function buildSnapshot(all: AppData, now: Date, scope: View = 'netWorth'): Snapshot {
+  const data = scope === 'portfolio' ? portfolioData(all) : all;
   const t = totals(data.holdings);
-  const catName = new Map(data.categories.map((c) => [c.id, c.name]));
+  const catName = new Map(all.categories.map((c) => [c.id, c.name]));
   return {
     id: uid(),
+    scope,
     takenAt: now.toISOString(),
     ...t,
     holdings: data.holdings.map((h) => ({
@@ -96,6 +103,7 @@ export function reduce(data: AppData, action: Action, now: Date = new Date()): A
         ...input,
         id: uid(),
         categoryId: input.kind === 'asset' ? input.categoryId : null,
+        inPortfolio: input.kind === 'asset' && input.inPortfolio === true,
         createdAt: stamp,
         updatedAt: stamp,
       };
@@ -104,9 +112,19 @@ export function reduce(data: AppData, action: Action, now: Date = new Date()): A
     case 'updateHolding': {
       const holdings = data.holdings.map((h) =>
         h.id === action.id
-          ? { ...h, ...action.input, categoryId: h.kind === 'asset' ? action.input.categoryId : null, updatedAt: stamp }
+          ? {
+              ...h,
+              ...action.input,
+              categoryId: h.kind === 'asset' ? action.input.categoryId : null,
+              inPortfolio: h.kind === 'asset' && (action.input.inPortfolio ?? h.inPortfolio),
+              updatedAt: stamp,
+            }
           : h,
       );
+      return recordToday({ ...data, holdings }, now);
+    }
+    case 'setInPortfolio': {
+      const holdings = data.holdings.map((h) => (h.id === action.id && h.kind === 'asset' ? { ...h, inPortfolio: action.value } : h));
       return recordToday({ ...data, holdings }, now);
     }
     case 'deleteHolding': {
@@ -134,7 +152,7 @@ export function reduce(data: AppData, action: Action, now: Date = new Date()): A
       return { ...data, categories: action.categories, holdings };
     }
     case 'takeSnapshot':
-      return { ...data, snapshots: [...data.snapshots, buildSnapshot(data, now)] };
+      return { ...data, snapshots: [...data.snapshots, buildSnapshot(data, now, action.scope)] };
     case 'deleteSnapshot':
       return { ...data, snapshots: data.snapshots.filter((s) => s.id !== action.id) };
     case 'setCurrency':
@@ -142,7 +160,7 @@ export function reduce(data: AppData, action: Action, now: Date = new Date()): A
     case 'setShowCents':
       return { ...data, showCents: action.value };
     case 'startFresh': {
-      const fresh = emptyData(data.categories.map((c) => ({ ...c, target: null })));
+      const fresh = emptyData(data.categories.map((c) => ({ ...c, target: null, portfolioTarget: null })));
       return { ...fresh, currency: data.currency, showCents: data.showCents };
     }
     case 'loadExample':

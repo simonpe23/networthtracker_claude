@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { allocation, allocationBase, round2, sum, totals } from '../lib/calc';
+import { allocation, allocationBase, round2, share, sum, totals } from '../lib/calc';
 import { adjustSnapshot, makeExclusion } from '../lib/exclude';
 import { useHiddenCategories } from '../lib/hidden';
 import { fmtDate, pct } from '../lib/format';
 import { useStore } from '../state';
+import { useViewStore } from '../view';
 import { AllocationTable } from '../components/AllocationTable';
 import { PortfolioChart, useRange } from '../components/charts';
 import { HoldingsSection } from '../components/HoldingsSection';
@@ -40,7 +41,8 @@ export function ExampleNote() {
 }
 
 export function Dashboard({ onSnapshot }: { onSnapshot: () => void }) {
-  const { data, fmt } = useStore();
+  const { data, all, fmt, isPortfolio } = useViewStore();
+  const ofAssets = isPortfolio ? share(totals(data.holdings).totalAssets, totals(all.holdings).totalAssets) : null;
   const [range, setRange] = useRange();
   const full = totals(data.holdings);
   const { base, counts, anyExcluded } = allocationBase(data);
@@ -67,34 +69,44 @@ export function Dashboard({ onSnapshot }: { onSnapshot: () => void }) {
 
   return (
     <>
-      <ExampleNote />
       <section className="summary" aria-labelledby="nw-label">
-        <h1 id="nw-label" className="eyebrow">Net worth</h1>
+        <h1 id="nw-label" className="eyebrow">{isPortfolio ? 'Portfolio' : 'Net worth'}</h1>
         <p className="net-worth">{fmt.money(t.netWorth)}</p>
         <dl className="totals">
-          <div><dt>Total assets</dt><dd>{fmt.money(t.totalAssets)}</dd></div>
-          <div><dt>Total debts</dt><dd>{fmt.money(t.totalDebts)}</dd></div>
+          {isPortfolio ? (
+            <>
+              <div><dt>Share of total assets</dt><dd>{pct(ofAssets ?? 0)}</dd></div>
+              <div><dt>Holdings</dt><dd>{data.holdings.length}</dd></div>
+            </>
+          ) : (
+            <>
+              <div><dt>Total assets</dt><dd>{fmt.money(t.totalAssets)}</dd></div>
+              <div><dt>Total debts</dt><dd>{fmt.money(t.totalDebts)}</dd></div>
+            </>
+          )}
         </dl>
         {/* An older total-only snapshot cannot be split, so there is no fair comparison to show. */}
         {(!last || lastAdj) && (
           <p className="since">
             {last
               ? `${fmt.signedMoney(change)}${changePct === null ? '' : ` (${change < 0 ? '−' : '+'}${Math.abs(changePct).toFixed(1)}%)`} since the snapshot of ${fmtDate(last.takenAt)}`
-              : 'No snapshots saved yet. Take one to mark this moment.'}
+              : `No ${isPortfolio ? 'portfolio ' : ''}snapshots saved yet. Take one to mark this moment.`}
           </p>
         )}
-        <button className="btn btn-primary summary-snapshot" type="button" onClick={onSnapshot}>Take snapshot</button>
+        <button className="btn btn-primary summary-snapshot" type="button" onClick={onSnapshot}>{isPortfolio ? 'Take portfolio snapshot' : 'Take snapshot'}</button>
       </section>
 
       <HoldingsSection hiddenCategoryIds={hiddenIds} onToggleCategory={toggleHidden} />
 
       <section className="section" aria-labelledby="growth-heading">
         <div className="section-head">
-          <h2 id="growth-heading" className="page-heading">Portfolio growth</h2>
+          <h2 id="growth-heading" className="page-heading">{isPortfolio ? 'Portfolio growth' : 'Net worth growth'}</h2>
           <a className="link" href="#/history">Open history</a>
         </div>
         {data.daily.length === 0 ? (
-          <p className="empty">Your net worth over time appears here once you add a holding.</p>
+          <p className="empty">
+            {isPortfolio ? 'Your portfolio over time appears here once a holding is in it.' : 'Your net worth over time appears here once you add a holding.'}
+          </p>
         ) : (
           <PortfolioChart metric="netWorth" range={range} onRange={setRange} />
         )}
@@ -103,11 +115,11 @@ export function Dashboard({ onSnapshot }: { onSnapshot: () => void }) {
       <section className="section" aria-labelledby="alloc-heading">
         <div className="section-head">
           <h2 id="alloc-heading" className="page-heading">Allocation</h2>
-          <a className="link" href="#/allocation">Manage categories and targets</a>
+          <a className="link" href="#/allocation">{isPortfolio ? 'Manage portfolio targets' : 'Manage categories and targets'}</a>
         </div>
         {topHolding && topCategory && base > 0 && (
           <p className="lead">
-            Largest holding: {topHolding.name}, {pct((topHolding.value / base) * 100)} of {anyExcluded ? 'allocated assets' : 'total assets'}. Largest category:{' '}
+            Largest holding: {topHolding.name}, {pct((topHolding.value / base) * 100)} of {isPortfolio ? 'the portfolio' : anyExcluded ? 'allocated assets' : 'total assets'}. Largest category:{' '}
             {topCategory.name}, {pct(topCategory.actual)}.
           </p>
         )}

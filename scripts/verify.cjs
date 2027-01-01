@@ -419,6 +419,99 @@ async function shortHistory(browser) {
   await ctx.close();
 }
 
+// The Portfolio view: a mirror of the net worth pages for ticked holdings only.
+async function portfolio(browser, width, height) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const tag = (s) => `${s} @${width}`;
+  const wide = width >= 1000;
+  const view = (name) => page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true }).click();
+  const summary = async () => (await text(page, '.summary')).replace(/\s+/g, ' ');
+  const names = () => page.locator('.holdings .row .name').allInnerTexts();
+  const shot = (name) => page.screenshot({ path: path.join(OUT, `${name}-${width}.png`), fullPage: true });
+
+  await go(page, '#/');
+  check(tag('net worth view has an In portfolio checkbox per asset, none for debts'), (await page.locator('.holdings .c-portfolio input').count()) === 8);
+  await view('Portfolio');
+  // 412,300 + 268,400 + 186,750 + 60,000 = 927,450; 927,450 / 1,104,200 = 84.0%
+  let sum = await summary();
+  check(tag('portfolio view totals ticked holdings only'), sum.includes('Portfolio $927,450') && sum.includes('Share of total assets 84.0%') && sum.includes('Holdings 4'), sum);
+  check(tag('portfolio view lists only them, with no checkboxes'), (await names()).join('|') === 'Global index fund|Bitcoin|S&P 500 fund|Angel investments' && (await page.locator('.holdings input').count()) === 0);
+  check(tag('shares are of the portfolio (412,300 / 927,450)'), (await text(page, '.holdings .row .share-num')) === '44.5%');
+  await runAudit(page, tag('portfolio view'));
+  await shot('portfolio');
+
+  await view('Net worth');
+  await page.getByRole('checkbox', { name: 'Angel investments in portfolio' }).uncheck();
+  await page.getByRole('checkbox', { name: 'Altcoins in portfolio' }).check();
+  check(tag('ticking leaves net worth unchanged'), (await text(page, '.net-worth')) === '$1,086,650');
+  await view('Portfolio');
+  check(tag('ticking and unticking changes the portfolio'), (await text(page, '.net-worth')) === '$909,350' && (await names()).includes('Altcoins') && !(await names()).includes('Angel investments'));
+  await page.reload();
+  check(tag('the open view and its holdings survive a reload'), (await text(page, '.net-worth')) === '$909,350');
+
+  // Snapshots
+  const before = await stored(page);
+  await page.getByRole('button', { name: 'Take portfolio snapshot' }).first().click();
+  if (!(await text(page, '.notice')).includes('Portfolio snapshot saved')) check(tag('portfolio snapshot confirmation'), false);
+  const snap = (await stored(page)).snapshots.at(-1);
+  check(tag('portfolio snapshot saves portfolio holdings only'), snap.scope === 'portfolio' && snap.netWorth === 909350 && snap.holdings.length === 4);
+  await go(page, '#/history');
+  check(tag('portfolio history lists portfolio snapshots only'), (await page.locator('.snapshots tbody tr').count()) === 4 && (await text(page, '.snapshots tbody')).includes('$909,350'));
+  await runAudit(page, tag('portfolio history'));
+  await shot('portfolio-history');
+  await page.getByRole('button', { name: /^View holdings/ }).first().click();
+  const pop = (await page.getByRole('dialog', { name: /^Portfolio snapshot of / }).innerText()).replace(/\s+/g, ' ');
+  check(tag('portfolio snapshot popup'), pop.includes('Portfolio $909,350') && !pop.includes('Savings') && !pop.includes('Debts'));
+  await page.keyboard.press('Escape');
+  await view('Net worth');
+  check(tag('net worth history does not show portfolio snapshots'), (await page.locator('.snapshots tbody tr').count()) === before.snapshots.filter((s) => s.scope !== 'portfolio').length);
+
+  // Targets
+  await view('Portfolio');
+  await go(page, '#/allocation');
+  await page.getByRole('button', { name: 'Edit portfolio targets' }).click();
+  await page.getByLabel('High Risk, target %').fill('5');
+  await page.getByRole('button', { name: 'Save targets' }).click();
+  check(tag('portfolio targets must total 100%'), (await text(page, '.target-total')).includes('Targets total 95%'));
+  await runAudit(page, tag('portfolio target editor'));
+  await page.getByLabel('Bitcoin, target %').fill('30');
+  await page.getByRole('button', { name: 'Save targets' }).click();
+  // Bitcoin: 268,400 held, 30% of 909,350 = 272,805
+  const btc = (await page.locator('.allocation tbody tr', { hasText: 'Bitcoin' }).innerText()).replace(/\s+/g, ' ');
+  check(tag('portfolio targets apply to the portfolio'), btc.includes('$272,805') && btc.includes('\u2212$4,405 under') && btc.includes('29.5%'), btc);
+  await runAudit(page, tag('portfolio allocation'));
+  await shot('portfolio-allocation');
+  check(tag('net worth targets are untouched'), (await stored(page)).categories.map((c) => c.target).join() === before.categories.map((c) => c.target).join());
+
+  // Add from inside the portfolio, then leave it empty
+  await go(page, '#/');
+  await page.getByRole('button', { name: 'Add holding' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Add holding' });
+  await dlg.getByLabel('Name', { exact: true }).fill('New fund');
+  await dlg.getByLabel('Current balance').fill('650');
+  check(tag('a holding added here is in the portfolio by default'), await dlg.getByRole('checkbox', { name: 'In portfolio' }).isChecked());
+  await dlg.getByRole('button', { name: 'Save holding' }).click();
+  check(tag('it counts in the portfolio'), (await text(page, '.net-worth')) === '$910,000');
+  await view('Net worth');
+  check(tag('and in net worth'), (await text(page, '.net-worth')) === '$1,087,300');
+  await runAudit(page, tag('net worth view with portfolio checkboxes'));
+  for (const box of await page.locator('.holdings .c-portfolio input').all()) await box.uncheck();
+  await view('Portfolio');
+  check(tag('an empty portfolio explains what to do'), (await text(page, '.net-worth')) === '$0' && (await text(page, '.empty')).includes('tick In portfolio'));
+  await runAudit(page, tag('empty portfolio view'));
+  if (wide) {
+    await page.setViewportSize({ width: 900, height });
+    await view('Net worth');
+    await runAudit(page, 'net worth view @900');
+  }
+  check(tag('no browser errors in the portfolio view'), errors.length === 0, errors.slice(0, 2).join(' | '));
+  await ctx.close();
+}
+
 async function visual(browser, width, height) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
@@ -442,7 +535,7 @@ async function visual(browser, width, height) {
   check(tag(`net worth is ${wide ? 72 : 44}px EB Garamond`), sizes.nw === (wide ? '72px' : '44px') && sizes.nwFont.includes('EB Garamond'), sizes.nw);
   check(tag(`headings ${wide ? 36 : 28}px, totals 20px, body 17px`), sizes.h === (wide ? '36px' : '28px') && sizes.totals === '20px' && sizes.body === '17px');
   check(tag('equal page margins'), Math.abs(sizes.left - sizes.right) < 0.5 && (wide ? sizes.left === 120 : sizes.left === 24), `${sizes.left}px / ${sizes.right}px`);
-  check(tag('holdings come before the charts'), sizes.order.join('|') === 'Net worth|Holdings|Portfolio growth|Allocation', sizes.order.join('|'));
+  check(tag('holdings come before the charts'), sizes.order.join('|') === 'Net worth|Holdings|Net worth growth|Allocation', sizes.order.join('|'));
   check(tag('page background #f5f4f0'), sizes.bg === 'rgb(245, 244, 240)');
   if (wide) check(tag('chart at least 360px tall'), sizes.chart >= 360, `${sizes.chart}px`);
   await runAudit(page, tag('holdings'));
@@ -559,6 +652,8 @@ async function visual(browser, width, height) {
   const browser = await chromium.launch();
   await functional(browser);
   await shortHistory(browser);
+  await portfolio(browser, 1440, 900);
+  await portfolio(browser, 390, 844);
   await visual(browser, 1440, 900);
   await visual(browser, 390, 844);
   await browser.close();

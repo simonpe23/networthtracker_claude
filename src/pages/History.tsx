@@ -4,7 +4,7 @@ import { inAllocation, sum } from '../lib/calc';
 import { adjustSnapshot, makeExclusion, snapshotHoldingExcluded, type Exclusion } from '../lib/exclude';
 import { fmtDate, fmtDateTime, pct } from '../lib/format';
 import { useHiddenCategories } from '../lib/hidden';
-import { useStore } from '../state';
+import { useViewStore } from '../view';
 import { deletedLabel, HoldingCharts, METRIC_LABEL, PortfolioChart, useRange, type Metric } from '../components/charts';
 import { Select } from '../components/Select';
 import { Confirm, Dialog } from '../components/ui';
@@ -16,7 +16,7 @@ const PORTFOLIO = '__portfolio__';
  * with the category it had at that moment and its value. Nothing here follows later edits.
  */
 function SnapshotDialog({ snapshot, ex, onClose }: { snapshot: Snapshot; ex: Exclusion; onClose: () => void }) {
-  const { data, fmt } = useStore();
+  const { data, fmt, isPortfolio } = useViewStore();
   const when = fmtDateTime(snapshot.takenAt);
   const shown = adjustSnapshot(snapshot, ex) ?? snapshot;
   const opt = (n: number | null) => (n === null ? 'Not recorded' : fmt.money(n));
@@ -42,11 +42,15 @@ function SnapshotDialog({ snapshot, ex, onClose }: { snapshot: Snapshot; ex: Exc
   );
 
   return (
-    <Dialog title={`Snapshot of ${when}`} onClose={onClose} wide focusTitle>
+    <Dialog title={`${isPortfolio ? 'Portfolio snapshot' : 'Snapshot'} of ${when}`} onClose={onClose} wide focusTitle>
       <dl className="snap-totals">
-        <div><dt>Net worth</dt><dd>{fmt.money(shown.netWorth)}</dd></div>
-        <div><dt>Total assets</dt><dd>{opt(shown.totalAssets)}</dd></div>
-        <div><dt>Total debts</dt><dd>{opt(snapshot.totalDebts)}</dd></div>
+        <div><dt>{isPortfolio ? 'Portfolio' : 'Net worth'}</dt><dd>{fmt.money(shown.netWorth)}</dd></div>
+        {!isPortfolio && (
+          <>
+            <div><dt>Total assets</dt><dd>{opt(shown.totalAssets)}</dd></div>
+            <div><dt>Total debts</dt><dd>{opt(snapshot.totalDebts)}</dd></div>
+          </>
+        )}
       </dl>
       {!snapshot.holdings ? (
         <p className="dialog-text">This older snapshot recorded totals only. No holdings were saved with it, so none are shown.</p>
@@ -91,7 +95,7 @@ function SnapshotDialog({ snapshot, ex, onClose }: { snapshot: Snapshot; ex: Exc
 
 /** Quiet reminder that the figures follow the In net worth checkboxes on the Holdings page. */
 function SnapshotNote() {
-  const { data } = useStore();
+  const { data } = useViewStore();
   const [hidden] = useHiddenCategories();
   const ex = makeExclusion(data, hidden);
   if (!ex.active || data.snapshots.length === 0) return null;
@@ -99,7 +103,7 @@ function SnapshotNote() {
 }
 
 function SnapshotList() {
-  const { data, dispatch, fmt, notify } = useStore();
+  const { data, dispatch, fmt, notify, isPortfolio } = useViewStore();
   const [hidden] = useHiddenCategories();
   const ex = makeExclusion(data, hidden);
   const [open, setOpen] = useState<string | null>(null);
@@ -109,7 +113,13 @@ function SnapshotList() {
   const opened = data.snapshots.find((s) => s.id === open) ?? null;
 
   if (snapshots.length === 0) {
-    return <p className="empty">No snapshots saved yet. Use Take snapshot to keep a permanent copy of your portfolio as it is now.</p>;
+    return (
+      <p className="empty">
+        {isPortfolio
+          ? 'No portfolio snapshots saved yet. Use Take portfolio snapshot to keep a permanent copy of your portfolio as it is now.'
+          : 'No snapshots saved yet. Use Take snapshot to keep a permanent copy of everything as it is now.'}
+      </p>
+    );
   }
   return (
     <>
@@ -117,9 +127,9 @@ function SnapshotList() {
         <thead>
           <tr>
             <th scope="col">Saved</th>
-            <th scope="col" className="num">Net worth</th>
-            <th scope="col" className="num">Total assets</th>
-            <th scope="col" className="num">Total debts</th>
+            <th scope="col" className="num">{isPortfolio ? 'Portfolio' : 'Net worth'}</th>
+            {!isPortfolio && <th scope="col" className="num">Total assets</th>}
+            {!isPortfolio && <th scope="col" className="num">Total debts</th>}
             <th scope="col"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
@@ -130,9 +140,9 @@ function SnapshotList() {
             return (
               <tr key={s.id}>
                 <th scope="row">{when}</th>
-                <td className="num strong" data-label="Net worth">{fmt.money(shown.netWorth)}</td>
-                <td className="num" data-label="Total assets">{opt(shown.totalAssets)}</td>
-                <td className="num" data-label="Total debts">{opt(s.totalDebts)}</td>
+                <td className="num strong" data-label={isPortfolio ? 'Portfolio' : 'Net worth'}>{fmt.money(shown.netWorth)}</td>
+                {!isPortfolio && <td className="num" data-label="Total assets">{opt(shown.totalAssets)}</td>}
+                {!isPortfolio && <td className="num" data-label="Total debts">{opt(s.totalDebts)}</td>}
                 <td className="row-actions">
                   <button type="button" className="link" aria-haspopup="dialog" aria-label={`View holdings in snapshot of ${when}`} onClick={() => setOpen(s.id)}>
                     View holdings
@@ -163,7 +173,8 @@ function SnapshotList() {
 }
 
 function HoldingSnapshots({ id }: { id: string }) {
-  const { data, fmt } = useStore();
+  const { data, fmt, isPortfolio } = useViewStore();
+  const ofWhole = isPortfolio ? '% of portfolio' : '% of assets';
   const rows = [...data.snapshots].reverse().flatMap((s) => {
     const h = s.holdings?.find((x) => x.holdingId === id);
     return h ? [{ s, h }] : [];
@@ -177,7 +188,7 @@ function HoldingSnapshots({ id }: { id: string }) {
           <th scope="col">Name at the time</th>
           <th scope="col">Category at the time</th>
           <th scope="col" className="num">Value</th>
-          <th scope="col" className="num">% of assets</th>
+          <th scope="col" className="num">{ofWhole}</th>
         </tr>
       </thead>
       <tbody>
@@ -187,7 +198,7 @@ function HoldingSnapshots({ id }: { id: string }) {
             <td data-label="Name at the time">{h.name}</td>
             <td data-label="Category at the time">{h.kind === 'debt' ? 'Debt' : h.category ?? 'Uncategorised'}</td>
             <td className="num strong" data-label="Value">{fmt.money(h.kind === 'debt' ? -h.value : h.value)}</td>
-            <td className="num" data-label="% of assets">{h.pct === null ? 'Not counted' : pct(h.pct)}</td>
+            <td className="num" data-label={ofWhole}>{h.pct === null ? 'Not counted' : pct(h.pct)}</td>
           </tr>
         ))}
       </tbody>
@@ -196,7 +207,7 @@ function HoldingSnapshots({ id }: { id: string }) {
 }
 
 export function HistoryPage({ holdingId }: { holdingId: string | null }) {
-  const { data, fmt } = useStore();
+  const { data, fmt, isPortfolio } = useViewStore();
   const [metric, setMetric] = useState<Metric>('netWorth');
   const [range, setRange] = useRange();
 
@@ -206,7 +217,7 @@ export function HistoryPage({ holdingId }: { holdingId: string | null }) {
   const catName = new Map(data.categories.map((c) => [c.id, c.name]));
 
   const options = [
-    { value: PORTFOLIO, label: 'Entire portfolio' },
+    { value: PORTFOLIO, label: isPortfolio ? 'Entire portfolio' : 'Total net worth' },
     ...[...data.holdings].sort((a, b) => a.name.localeCompare(b.name)).map((h) => ({ value: h.id, label: h.name })),
     ...data.removedHoldings.map((h) => ({ value: h.id, label: `${h.name} (deleted)` })),
   ];
@@ -217,6 +228,7 @@ export function HistoryPage({ holdingId }: { holdingId: string | null }) {
       <p className="lead">
         The line is the automatic daily history: one value per day, updated whenever a balance changes. The dots are snapshots you saved
         yourself, which never change afterwards.
+        {isPortfolio && ' The portfolio line starts on the first day a holding was in your portfolio.'}
       </p>
       <div className="toolbar history-toolbar">
         <Select
@@ -228,7 +240,7 @@ export function HistoryPage({ holdingId }: { holdingId: string | null }) {
             window.location.hash = v === PORTFOLIO ? '#/history' : `#/history/${v}`;
           }}
         />
-        {scope === PORTFOLIO && (
+        {scope === PORTFOLIO && !isPortfolio && (
           <Select
             label="Measure"
             value={metric}
@@ -241,11 +253,11 @@ export function HistoryPage({ holdingId }: { holdingId: string | null }) {
       {scope === PORTFOLIO ? (
         <>
           {data.daily.length === 0 && data.snapshots.length === 0 ? (
-            <p className="empty">History appears here once you add a holding.</p>
+            <p className="empty">{isPortfolio ? 'History appears here once a holding is in your portfolio.' : 'History appears here once you add a holding.'}</p>
           ) : (
             <PortfolioChart metric={metric} range={range} onRange={setRange} />
           )}
-          <h2 className="sub-heading list-heading">Saved snapshots</h2>
+          <h2 className="sub-heading list-heading">{isPortfolio ? 'Saved portfolio snapshots' : 'Saved snapshots'}</h2>
           <SnapshotNote />
           <SnapshotList />
         </>
